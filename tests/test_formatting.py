@@ -29,6 +29,18 @@ def test_search_results_text_does_not_include_links():
     assert "https://" not in text
 
 
+def test_fallback_source_is_shown():
+    result = SearchResult(
+        title="Example",
+        snippet="Snippet",
+        url="https://example.com",
+        source="DuckDuckGo",
+    )
+
+    assert "Top DuckDuckGo snippets:" in snippet_answer([result])
+    assert "DuckDuckGo results" in search_results_text([result])
+
+
 def test_page_messages_are_bounded():
     page = Page(title="Example", text="word " * 5000, truncated=True)
 

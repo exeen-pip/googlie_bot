@@ -1,4 +1,5 @@
 import logging
+from pathlib import Path
 
 from dotenv import load_dotenv
 from telegram import (
@@ -30,17 +31,26 @@ from .formatting import (
 )
 from .memory import MemoryStore
 from .pages import PageError, PageReader, extract_url
-from .search import GoogleSearch, SearchError, SearchResult
+from .quota import QuotaCounter
+from .search import (
+    DuckDuckGoSearch,
+    FreeSearch,
+    GoogleSearch,
+    SearchClient,
+    SearchError,
+    SearchResult,
+)
 
 
 logger = logging.getLogger(__name__)
 
 HELP_TEXT = (
-    "Googlie searches Google through your PC.\n\n"
+    "Googlie searches the web through your PC using free providers.\n\n"
     "/start — open this quick-start\n"
     "/help — show all instructions\n"
-    "/ask <query> — direct text from top Google snippets, without links\n"
-    "/search <query> — numbered results with Read buttons\n"
+    "/ask <query> — direct text from top web snippets, without links\n"
+    "/search <query> — numbered web results with Read buttons\n"
+    "Google uses a local free-quota cap; DuckDuckGo is the automatic fallback.\n"
     "/read <number> — read a result from the latest search\n"
     "/read <url> or paste a link — fetch and read a page\n"
     "In a private chat, you can also send just a query.\n"
@@ -55,7 +65,7 @@ class GooglieBot:
     def __init__(
         self,
         settings: Settings,
-        search_client: GoogleSearch,
+        search_client: SearchClient,
         reader: PageReader,
         store: MemoryStore,
     ) -> None:
@@ -71,8 +81,8 @@ class GooglieBot:
                     BotCommand("start", "Start and quick help"),
                     BotCommand("help", "Show instructions"),
                     BotCommand("version", "Show bot version"),
-                    BotCommand("ask", "Get text from Google snippets"),
-                    BotCommand("search", "Search Google with Read buttons"),
+                    BotCommand("ask", "Get text from web snippets"),
+                    BotCommand("search", "Search the web with Read buttons"),
                     BotCommand("read", "Read a result number or URL"),
                     BotCommand("clear", "Clear temporary chat data"),
                 ]
@@ -165,7 +175,7 @@ class GooglieBot:
             await self._reply(update, str(exc))
             return
         if not results:
-            await self._reply(update, "No Google results found.")
+            await self._reply(update, "No search results found.")
             return
         self._cache_results(update, results)
         await self._reply(update, snippet_answer(results))
@@ -192,7 +202,7 @@ class GooglieBot:
             await self._reply(update, str(exc))
             return
         if not results:
-            await self._reply(update, "No Google results found.")
+            await self._reply(update, "No search results found.")
             return
 
         result_ids = self._cache_results(update, results)
@@ -331,7 +341,7 @@ class GooglieBot:
                     id="empty",
                     title="No results",
                     input_message_content=InputTextMessageContent(
-                        "No Google results found."
+                        "No search results found."
                     ),
                 )
             ]
@@ -377,13 +387,29 @@ def main() -> None:
     logging.getLogger("httpcore").setLevel(logging.WARNING)
 
     store = MemoryStore(settings.cache_ttl_seconds)
-    googlie = GooglieBot(
-        settings=settings,
-        search_client=GoogleSearch(
+    google = None
+    quota = None
+    if (
+        settings.google_api_key
+        and settings.google_cse_id
+        and settings.google_daily_limit > 0
+    ):
+        google = GoogleSearch(
             api_key=settings.google_api_key,
             cse_id=settings.google_cse_id,
             timeout=settings.http_timeout_seconds,
-        ),
+        )
+        quota = QuotaCounter(
+            Path(".googlie_quota.json"), settings.google_daily_limit
+        )
+    search_client = FreeSearch(
+        google=google,
+        fallback=DuckDuckGoSearch(timeout=settings.http_timeout_seconds),
+        quota=quota,
+    )
+    googlie = GooglieBot(
+        settings=settings,
+        search_client=search_client,
         reader=PageReader(timeout=settings.http_timeout_seconds),
         store=store,
     )

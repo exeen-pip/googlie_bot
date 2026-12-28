@@ -22,7 +22,7 @@ def shorten(text: str, limit: int) -> str:
 def snippet_answer(results: Sequence[SearchResult], max_results: int = 3) -> str:
     if not results:
         return "No Google results found."
-    lines = ["Top Google snippets:"]
+    lines = [f"Top {results[0].source} snippets:"]
     for result in results[:max_results]:
         text = without_urls(result.snippet or result.title)
         lines.append(f"• {shorten(text, 500)}")
@@ -32,7 +32,7 @@ def snippet_answer(results: Sequence[SearchResult], max_results: int = 3) -> str
 def search_results_text(results: Sequence[SearchResult]) -> str:
     if not results:
         return "No Google results found."
-    lines = ["Google results — use the Read buttons:"]
+    lines = [f"{results[0].source} results — use the Read buttons:"]
     for index, result in enumerate(results, 1):
         title = shorten(without_urls(result.title), 120) or f"Result {index}"
         snippet = shorten(without_urls(result.snippet), 220)
