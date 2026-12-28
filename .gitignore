@@ -1,4 +1,6 @@
 .env
+.googlie_quota.json
+.googlie_quota.json.tmp
 .venv/
 __pycache__/
 *.py[cod]
